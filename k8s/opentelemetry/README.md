@@ -100,9 +100,13 @@ Configurá el SDK de OpenTelemetry de cada app con:
 
 ## Notas y próximos pasos
 
-- **Storage**: Prometheus usa `emptyDir` (efímero) y Jaeger usa memoria. Para
-  producción, agregar un `PersistentVolumeClaim` a Prometheus y cambiar
-  `SPAN_STORAGE_TYPE` de Jaeger a un backend persistente (Elasticsearch,
+- **Storage**: Prometheus persiste en un `PersistentVolumeClaim` de 10Gi
+  sobre el StorageClass `nfs-casita-data` (default del cluster). Ojo: NFS
+  no es el storage que Prometheus recomienda para su TSDB (riesgo de
+  corrupción del WAL bajo carga alta) — se usó igual porque permite
+  reprogramar el pod en cualquier nodo; si aparecen problemas, migrar a
+  `local-path`. Jaeger sigue usando memoria (efímero) — para producción,
+  cambiar `SPAN_STORAGE_TYPE` a un backend persistente (Elasticsearch,
   Cassandra) o migrar a Grafana Tempo con object storage.
 - **Logs**: si más adelante querés centralizar logs, agregar un exporter
   `loki` o `otlphttp` hacia Loki en el ConfigMap del Collector

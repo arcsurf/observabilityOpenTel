@@ -1,0 +1,18 @@
+# NOTA: usa el StorageClass NFS por defecto del cluster (nfs-casita-data).
+# Prometheus documenta que NFS puede causar corrupción del WAL de su TSDB
+# bajo carga alta (https://prometheus.io/docs/prometheus/latest/storage/).
+# Elegido así deliberadamente para que el pod pueda reprogramarse en
+# cualquier nodo. Si en el futuro aparecen problemas de corrupción o
+# performance, migrar a un StorageClass local (local-path).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data
+  namespace: observability
+spec:
+  storageClassName: nfs-casita-data
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

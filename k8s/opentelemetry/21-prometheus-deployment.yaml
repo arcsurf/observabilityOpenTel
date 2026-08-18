@@ -7,6 +7,10 @@ metadata:
     app.kubernetes.io/name: prometheus
 spec:
   replicas: 1
+  # Recreate en vez de RollingUpdate: con un PVC ReadWriteOnce, dos pods
+  # escribiendo a la vez sobre el mismo TSDB pueden corromper los datos.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: prometheus
@@ -15,6 +19,10 @@ spec:
       labels:
         app.kubernetes.io/name: prometheus
     spec:
+      securityContext:
+        # El propio usuario del pod (nobody) — necesario para que NFS
+        # aplique los permisos correctos al volumen montado.
+        fsGroup: 65534
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1
@@ -51,6 +59,5 @@ spec:
           configMap:
             name: prometheus-config
         - name: storage
-          # Almacenamiento efímero: las métricas se pierden si el pod se reinicia.
-          # Para producción, reemplazar por un PersistentVolumeClaim.
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: prometheus-data
