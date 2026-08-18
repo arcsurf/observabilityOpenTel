@@ -6,9 +6,13 @@ metadata:
   labels:
     app.kubernetes.io/name: prometheus
 spec:
+  type: NodePort
   selector:
     app.kubernetes.io/name: prometheus
   ports:
     - name: http
       port: 9090
       targetPort: http
+      # Puerto fijo para que la URL no cambie en cada redeploy.
+      # Acceso: http://<ip-de-cualquier-nodo>:30090
+      nodePort: 30090

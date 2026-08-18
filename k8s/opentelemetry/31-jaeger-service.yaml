@@ -24,9 +24,13 @@ metadata:
   labels:
     app.kubernetes.io/name: jaeger
 spec:
+  type: NodePort
   selector:
     app.kubernetes.io/name: jaeger
   ports:
     - name: query-http
       port: 16686
       targetPort: query-http
+      # Puerto fijo para que la URL no cambie en cada redeploy.
+      # Acceso: http://<ip-de-cualquier-nodo>:30686
+      nodePort: 30686

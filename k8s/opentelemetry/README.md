@@ -45,16 +45,24 @@ revisar su config:
 kubectl logs -n observability deploy/otel-collector
 ```
 
-### Acceder a las UIs (port-forward)
+### Acceder a las UIs
+
+Los Services `jaeger-query` y `prometheus` son de tipo `NodePort` con puerto
+fijo, así que se puede entrar directo por la IP de cualquier nodo del
+cluster (control-plane o worker), sin necesidad de port-forward:
+
+- Jaeger UI: `http://<ip-de-cualquier-nodo>:30686`
+- Prometheus: `http://<ip-de-cualquier-nodo>:30090`
+
+En este cluster, por ejemplo: `http://192.168.0.100:30686` (k8s-master),
+`http://192.168.0.101:30686` (k8s-worker1) o `http://192.168.0.102:30686`
+(k8s-worker2) — cualquiera de las tres funciona.
+
+Alternativa vía port-forward (útil si no tenés red directa a los nodos):
 
 ```bash
-# Jaeger UI
 kubectl port-forward -n observability svc/jaeger-query 16686:16686
-# abrir http://localhost:16686
-
-# Prometheus
 kubectl port-forward -n observability svc/prometheus 9090:9090
-# abrir http://localhost:9090
 ```
 
 En Prometheus, `Status > Targets` debería mostrar el job `otel-collector` en
