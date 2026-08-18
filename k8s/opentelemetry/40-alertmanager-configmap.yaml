@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: observability
+data:
+  alertmanager.yml: |
+    route:
+      receiver: "null"
+      group_by: ["alertname"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+
+    receivers:
+      # Placeholder: las alertas quedan visibles en la UI de Alertmanager
+      # pero no se notifican a ningún lado todavía. Para conectar un canal
+      # real, reemplazar/agregar un receiver (slack_configs, email_configs,
+      # webhook_configs, etc.) — ver https://prometheus.io/docs/alerting/latest/configuration/#receiver
+      - name: "null"

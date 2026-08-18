@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: observability
+data:
+  otel-collector.rules.yaml: |
+    groups:
+      - name: general.rules
+        rules:
+          - alert: TargetDown
+            expr: up == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Target {{ $labels.job }} caído"
+              description: >-
+                El target {{ $labels.instance }} (job {{ $labels.job }})
+                lleva más de 2 minutos sin responder al scrape de Prometheus.
+
+      - name: otel-collector.rules
+        rules:
+          - alert: OtelCollectorHighMemory
+            # ~85% del límite de memoria del container (400Mi)
+            expr: otelcol_process_memory_rss > 3.6e8
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "OTel Collector con uso de memoria alto"
+              description: >-
+                El collector {{ $labels.instance }} está usando
+                {{ $value | humanize1024 }}B de RSS, cerca del límite de 400Mi.
+
+          - alert: OtelCollectorExporterFailures
+            expr: increase(otelcol_exporter_send_failed_spans[5m]) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: "El OTel Collector no puede exportar spans"
+              description: >-
+                El exporter {{ $labels.exporter }} en {{ $labels.instance }}
+                falló al enviar spans en los últimos 5 minutos. Puede ser que
+                Jaeger esté caído o inalcanzable.
+
+          - alert: OtelCollectorReceiverRefusingSpans
+            expr: increase(otelcol_receiver_refused_spans[5m]) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: "El OTel Collector está rechazando spans entrantes"
+              description: >-
+                El receiver {{ $labels.receiver }} en {{ $labels.instance }}
+                rechazó spans en los últimos 5 minutos (posible saturación o
+                memory_limiter activo).
+
+          - alert: OtelCollectorExporterQueueNearFull
+            expr: (otelcol_exporter_queue_size / ignoring(data_type) otelcol_exporter_queue_capacity) > 0.8
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Cola de exportación del OTel Collector casi llena"
+              description: >-
+                La cola del exporter {{ $labels.exporter }} en
+                {{ $labels.instance }} está por encima del 80% de su
+                capacidad ({{ $value | humanizePercentage }}).

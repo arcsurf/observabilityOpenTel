@@ -8,12 +8,27 @@ data:
     global:
       scrape_interval: 15s
 
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ["alertmanager.observability.svc.cluster.local:9093"]
+
+    rule_files:
+      - /etc/prometheus/rules/*.yaml
+
     scrape_configs:
       - job_name: "prometheus"
         static_configs:
           - targets: ["localhost:9090"]
 
-      # Scrapea las métricas que expone el OTel Collector (exporter prometheus)
+      # Scrapea las métricas que expone el OTel Collector (exporter prometheus,
+      # solo tiene datos si algún app manda métricas OTLP a través de él)
       - job_name: "otel-collector"
         static_configs:
           - targets: ["otel-collector.observability.svc.cluster.local:8889"]
+
+      # Métricas propias del collector (spans aceptados/rechazados, memoria,
+      # fallas de exporter...) — usadas por las alertas básicas
+      - job_name: "otel-collector-internal"
+        static_configs:
+          - targets: ["otel-collector.observability.svc.cluster.local:8888"]

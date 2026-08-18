@@ -6,8 +6,9 @@ observabilidad básica y funcional en el namespace `observability`:
 | Componente      | Rol                                                          |
 |-----------------|---------------------------------------------------------------|
 | OTel Collector  | Gateway central (Deployment, 2 réplicas). Recibe OTLP de las apps, enriquece con metadata de k8s y reenvía a los backends. |
-| Prometheus      | Backend de métricas. Scrapea al Collector.                    |
-| Jaeger          | Backend de trazas (all-in-one, storage en memoria).            |
+| Prometheus      | Backend de métricas. Scrapea al Collector y evalúa reglas de alerta. |
+| Jaeger          | Backend de trazas (all-in-one, storage persistente con Badger). |
+| Alertmanager    | Recibe las alertas que dispara Prometheus y las agrupa/rutea. |
 
 Los logs, por ahora, solo se imprimen por stdout del Collector (exporter
 `debug`) — no hay backend de logs desplegado todavía.
@@ -53,6 +54,7 @@ cluster (control-plane o worker), sin necesidad de port-forward:
 
 - Jaeger UI: `http://<ip-de-cualquier-nodo>:30686`
 - Prometheus: `http://<ip-de-cualquier-nodo>:30090`
+- Alertmanager: `http://<ip-de-cualquier-nodo>:30093`
 
 En este cluster, por ejemplo: `http://192.168.0.100:30686` (k8s-master),
 `http://192.168.0.101:30686` (k8s-worker1) o `http://192.168.0.102:30686`
@@ -97,6 +99,34 @@ Configurá el SDK de OpenTelemetry de cada app con:
 - `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability.svc.cluster.local:4317`
 - `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` (o usar el puerto 4318 con `http/protobuf`)
 - `OTEL_SERVICE_NAME=<nombre-de-tu-servicio>`
+
+## Alertas
+
+Prometheus evalúa un set básico de reglas (`23-prometheus-rules-configmap.yaml`)
+y las alertas que disparan van a Alertmanager:
+
+- `TargetDown`: cualquier target de Prometheus (Collector, Alertmanager,
+  el propio Prometheus) lleva más de 2 minutos sin responder al scrape.
+- `OtelCollectorHighMemory`: el Collector supera ~85% de su límite de
+  memoria (400Mi).
+- `OtelCollectorExporterFailures`: el Collector no puede exportar spans
+  (típicamente porque Jaeger está caído o inalcanzable).
+- `OtelCollectorReceiverRefusingSpans`: el Collector está rechazando spans
+  entrantes (saturación, `memory_limiter` activo).
+- `OtelCollectorExporterQueueNearFull`: la cola de exportación del
+  Collector está por encima del 80% de su capacidad.
+
+**Alertmanager hoy no notifica a ningún lado** — el receiver es `"null"`
+(placeholder). Las alertas se ven en su UI (`Status > ... ` o
+`http://<nodo>:30093`) y en Prometheus (`Alerts`), pero no llegan a
+Slack/email/etc. Para conectar un canal real, editar
+`40-alertmanager-configmap.yaml` y agregar un `slack_configs`,
+`email_configs` o `webhook_configs` en el receiver, apuntando `route.receiver`
+a él. Ver la [documentación de receivers](https://prometheus.io/docs/alerting/latest/configuration/#receiver).
+
+Verificado en el cluster real: se forzó un `TargetDown` (escalando el
+Collector a 0 réplicas) y se confirmó que pasa de `pending` a `firing` en
+Prometheus y aparece como `active` en Alertmanager.
 
 ## Notas y próximos pasos
 

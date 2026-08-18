@@ -28,6 +28,8 @@ spec:
               containerPort: 4318
             - name: prometheus
               containerPort: 8889
+            - name: self-metrics
+              containerPort: 8888
             - name: health
               containerPort: 13133
           resources:

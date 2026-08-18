@@ -63,6 +63,13 @@ data:
 
     service:
       extensions: [health_check]
+      # Métricas propias del collector (spans recibidos/rechazados, memoria,
+      # fallas de exporter, etc.) en 0.0.0.0:8888 para que Prometheus las
+      # pueda scrapear. Por default el collector solo las expone en
+      # localhost, invisibles desde fuera del pod.
+      telemetry:
+        metrics:
+          address: 0.0.0.0:8888
       pipelines:
         traces:
           receivers: [otlp]
