@@ -1,0 +1,108 @@
+# OpenTelemetry en Kubernetes
+
+Manifiestos YAML puros (sin Helm ni Operator) para desplegar una stack de
+observabilidad básica y funcional en el namespace `observability`:
+
+| Componente      | Rol                                                          |
+|-----------------|---------------------------------------------------------------|
+| OTel Collector  | Gateway central (Deployment, 2 réplicas). Recibe OTLP de las apps, enriquece con metadata de k8s y reenvía a los backends. |
+| Prometheus      | Backend de métricas. Scrapea al Collector.                    |
+| Jaeger          | Backend de trazas (all-in-one, storage en memoria).            |
+
+Los logs, por ahora, solo se imprimen por stdout del Collector (exporter
+`debug`) — no hay backend de logs desplegado todavía.
+
+## Requisitos previos
+
+- Un cluster de Kubernetes accesible (`kubectl config current-context`).
+- `kubectl` apuntando al cluster correcto.
+- Salida a internet desde los nodos para pullear las imágenes (o un registry
+  interno con copias de `otel/opentelemetry-collector-contrib`,
+  `prom/prometheus` y `jaegertracing/all-in-one`).
+
+## Despliegue
+
+Los archivos están numerados para reflejar el orden lógico de aplicación,
+pero `kubectl apply -f <dir>` resuelve el orden automáticamente salvo por el
+Namespace, que conviene crear primero:
+
+```bash
+kubectl apply -f k8s/opentelemetry/00-namespace.yaml
+kubectl apply -f k8s/opentelemetry/
+```
+
+## Verificación
+
+```bash
+kubectl get pods -n observability
+kubectl get svc -n observability
+```
+
+Todos los pods deben quedar `Running` y `READY`. Si el Collector no arranca,
+revisar su config:
+
+```bash
+kubectl logs -n observability deploy/otel-collector
+```
+
+### Acceder a las UIs (port-forward)
+
+```bash
+# Jaeger UI
+kubectl port-forward -n observability svc/jaeger-query 16686:16686
+# abrir http://localhost:16686
+
+# Prometheus
+kubectl port-forward -n observability svc/prometheus 9090:9090
+# abrir http://localhost:9090
+```
+
+En Prometheus, `Status > Targets` debería mostrar el job `otel-collector` en
+estado `UP`.
+
+### Probar el pipeline extremo a extremo
+
+Cualquier app dentro del cluster puede enviar telemetría OTLP a:
+
+```
+otel-collector.observability.svc.cluster.local:4317   # OTLP gRPC
+otel-collector.observability.svc.cluster.local:4318   # OTLP HTTP
+```
+
+Para una prueba rápida sin instrumentar nada, se puede lanzar el generador
+de carga de OTel dentro del cluster:
+
+```bash
+kubectl run otel-load-test -n observability --rm -it --restart=Never \
+  --image=ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:latest \
+  -- traces --otlp-endpoint otel-collector.observability.svc.cluster.local:4317 \
+     --otlp-insecure --traces 5
+```
+
+Luego revisar en Jaeger UI (`Service: telemetrygen`) que aparezcan las
+trazas.
+
+## Instrumentar tus aplicaciones
+
+Configurá el SDK de OpenTelemetry de cada app con:
+
+- `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability.svc.cluster.local:4317`
+- `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` (o usar el puerto 4318 con `http/protobuf`)
+- `OTEL_SERVICE_NAME=<nombre-de-tu-servicio>`
+
+## Notas y próximos pasos
+
+- **Storage**: Prometheus usa `emptyDir` (efímero) y Jaeger usa memoria. Para
+  producción, agregar un `PersistentVolumeClaim` a Prometheus y cambiar
+  `SPAN_STORAGE_TYPE` de Jaeger a un backend persistente (Elasticsearch,
+  Cassandra) o migrar a Grafana Tempo con object storage.
+- **Logs**: si más adelante querés centralizar logs, agregar un exporter
+  `loki` o `otlphttp` hacia Loki en el ConfigMap del Collector
+  (`11-otel-collector-configmap.yaml`) y desplegar Loki como backend.
+- **Versiones de imágenes**: están pineadas a versiones concretas
+  (`otel/opentelemetry-collector-contrib:0.115.1`, `prom/prometheus:v2.55.1`,
+  `jaegertracing/all-in-one:1.62.0`). Revisar sus releases antes de
+  actualizar.
+- **DaemonSet de nodo**: este setup es solo "gateway". Si más adelante
+  necesitás recolectar logs de contenedores o métricas de host/kubelet,
+  se agrega un DaemonSet adicional del Collector en modo agente.

@@ -1,0 +1,26 @@
+# Secrets / credenciales — nunca deberían commitearse
+*.key
+*.pem
+*.crt
+*secret*.yaml
+*secrets*.yaml
+.env
+.env.*
+kubeconfig*
+*.kubeconfig
+
+# Salidas locales de kubectl / helm
+*.rendered.yaml
+kustomize-build/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Python (por si se agregan scripts auxiliares)
+__pycache__/
+*.pyc
+.venv/
+venv/
