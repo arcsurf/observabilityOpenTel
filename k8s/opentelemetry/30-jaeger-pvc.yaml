@@ -1,0 +1,17 @@
+# Igual criterio que el PVC de Prometheus: NFS (nfs-casita-data) permite
+# reprogramar el pod en cualquier nodo, a costa de mayor riesgo de
+# problemas de performance/corrupción bajo carga alta con el motor
+# embebido Badger (muchas escrituras pequeñas por compactación LSM). Si
+# aparecen problemas, migrar a local-path.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jaeger-data
+  namespace: observability
+spec:
+  storageClassName: nfs-casita-data
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

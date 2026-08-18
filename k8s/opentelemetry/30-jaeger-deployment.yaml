@@ -1,7 +1,6 @@
-# Jaeger all-in-one: colector + query + UI + almacenamiento en memoria.
-# Válido para empezar / entornos de prueba. En producción reemplazar el
-# almacenamiento en memoria por Elasticsearch, Cassandra u otro backend
-# persistente (SPAN_STORAGE_TYPE).
+# Jaeger all-in-one: colector + query + UI + almacenamiento persistente
+# (Badger, motor embebido) sobre un PVC. En producción con más de una
+# réplica o mayor volumen, reemplazar por Elasticsearch/Cassandra/Tempo.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +10,10 @@ metadata:
     app.kubernetes.io/name: jaeger
 spec:
   replicas: 1
+  # Recreate: con un solo PVC ReadWriteOnce, no puede haber dos pods
+  # de Jaeger escribiendo al mismo tiempo sobre el mismo storage Badger.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: jaeger
@@ -19,6 +22,18 @@ spec:
       labels:
         app.kubernetes.io/name: jaeger
     spec:
+      # El proceso de jaeger corre como uid 10001 (no-root). El export NFS
+      # no le da permiso de escritura por defecto, así que un initContainer
+      # como root ajusta el ownership del volumen antes de arrancar.
+      initContainers:
+        - name: fix-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "chown -R 10001:0 /badger && chmod -R 0770 /badger"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: storage
+              mountPath: /badger
       containers:
         - name: jaeger
           image: jaegertracing/all-in-one:1.62.0
@@ -26,7 +41,13 @@ spec:
             - name: COLLECTOR_OTLP_ENABLED
               value: "true"
             - name: SPAN_STORAGE_TYPE
-              value: "memory"
+              value: "badger"
+            - name: BADGER_EPHEMERAL
+              value: "false"
+            - name: BADGER_DIRECTORY_KEY
+              value: "/badger/key"
+            - name: BADGER_DIRECTORY_VALUE
+              value: "/badger/data"
           ports:
             - name: otlp-grpc
               containerPort: 4317
@@ -41,6 +62,9 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+          volumeMounts:
+            - name: storage
+              mountPath: /badger
           readinessProbe:
             httpGet:
               path: /
@@ -51,3 +75,7 @@ spec:
               path: /
               port: query-http
             initialDelaySeconds: 15
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: jaeger-data

@@ -100,14 +100,23 @@ Configurá el SDK de OpenTelemetry de cada app con:
 
 ## Notas y próximos pasos
 
-- **Storage**: Prometheus persiste en un `PersistentVolumeClaim` de 10Gi
-  sobre el StorageClass `nfs-casita-data` (default del cluster). Ojo: NFS
-  no es el storage que Prometheus recomienda para su TSDB (riesgo de
-  corrupción del WAL bajo carga alta) — se usó igual porque permite
-  reprogramar el pod en cualquier nodo; si aparecen problemas, migrar a
-  `local-path`. Jaeger sigue usando memoria (efímero) — para producción,
-  cambiar `SPAN_STORAGE_TYPE` a un backend persistente (Elasticsearch,
-  Cassandra) o migrar a Grafana Tempo con object storage.
+- **Storage**: tanto Prometheus como Jaeger persisten en un
+  `PersistentVolumeClaim` de 10Gi cada uno, sobre el StorageClass
+  `nfs-casita-data` (default del cluster). Jaeger usa el motor embebido
+  **Badger** en vez de memoria. Ojo: NFS no es el storage que Prometheus
+  recomienda para su TSDB (riesgo de corrupción del WAL bajo carga alta) y
+  Badger tampoco es ideal sobre NFS (muchas escrituras pequeñas por
+  compactación LSM) — se usó igual porque permite reprogramar el pod en
+  cualquier nodo; si aparecen problemas, migrar a `local-path`. Para un
+  volumen serio de trazas, reemplazar Badger por Elasticsearch/Cassandra o
+  migrar a Grafana Tempo con object storage.
+  - Ambos Deployments usan `strategy: Recreate` porque sus PVC son
+    `ReadWriteOnce`: dos pods escribiendo a la vez sobre el mismo storage
+    corrompen los datos.
+  - El contenedor de Jaeger corre como uid no-root (10001) y el export NFS
+    no le da permiso de escritura por defecto, así que el Deployment tiene
+    un `initContainer` (`fix-permissions`, corre como root) que ajusta el
+    ownership del PVC antes de arrancar.
 - **Logs**: si más adelante querés centralizar logs, agregar un exporter
   `loki` o `otlphttp` hacia Loki en el ConfigMap del Collector
   (`11-otel-collector-configmap.yaml`) y desplegar Loki como backend.
